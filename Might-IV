@@ -14,8 +14,8 @@ ScreenGui.Parent = CoreGui
 ScreenGui.ResetOnSpawn = false
 
 local MainFrame = Instance.new("Frame")
-MainFrame.Size = UDim2.new(0, 285, 0, 316)
-MainFrame.Position = UDim2.new(0.5, -142, 0.5, -158)
+MainFrame.Size = UDim2.new(0, 310, 0, 326)
+MainFrame.Position = UDim2.new(0.5, -155, 0.5, -163)
 MainFrame.BackgroundColor3 = Color3.fromRGB(18, 16, 24)
 MainFrame.BorderSizePixel = 0
 MainFrame.Active = true
@@ -68,6 +68,7 @@ CloseBtn.Parent = MainFrame
 
 local CloseCorner = Instance.new("UICorner")
 CloseCorner.CornerRadius = UDim.new(0, 5)
+CloseBtn.Parent = MainFrame
 CloseCorner.Parent = CloseBtn
 
 local ContentFrame = Instance.new("Frame")
@@ -99,7 +100,7 @@ SpinsLabel.TextXAlignment = Enum.TextXAlignment.Left
 SpinsLabel.Parent = ContentFrame
 
 local PetList = Instance.new("ScrollingFrame")
-PetList.Size = UDim2.new(1, -20, 0, 144)
+PetList.Size = UDim2.new(1, -20, 0, 152)
 PetList.Position = UDim2.new(0, 10, 0, 48)
 PetList.BackgroundColor3 = Color3.fromRGB(26, 23, 36)
 PetList.BorderSizePixel = 0
@@ -118,7 +119,7 @@ UIListLayout.Parent = PetList
 
 local StatusLabel = Instance.new("TextLabel")
 StatusLabel.Size = UDim2.new(1, -20, 0, 20)
-StatusLabel.Position = UDim2.new(0, 10, 0, 198)
+StatusLabel.Position = UDim2.new(0, 10, 0, 206)
 StatusLabel.BackgroundTransparency = 1
 StatusLabel.Text = "Status: Idle"
 StatusLabel.TextColor3 = Color3.fromRGB(170, 170, 185)
@@ -129,7 +130,7 @@ StatusLabel.Parent = ContentFrame
 
 local ToggleBtn = Instance.new("TextButton")
 ToggleBtn.Size = UDim2.new(0.62, -12, 0, 36)
-ToggleBtn.Position = UDim2.new(0, 10, 0, 224)
+ToggleBtn.Position = UDim2.new(0, 10, 0, 232)
 ToggleBtn.BackgroundColor3 = Color3.fromRGB(138, 43, 226)
 ToggleBtn.Text = "Start Auto Spin"
 ToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -143,7 +144,7 @@ ToggleCorner.Parent = ToggleBtn
 
 local RefreshBtn = Instance.new("TextButton")
 RefreshBtn.Size = UDim2.new(0.38, -12, 0, 36)
-RefreshBtn.Position = UDim2.new(0.62, 2, 0, 224)
+RefreshBtn.Position = UDim2.new(0.62, 2, 0, 232)
 RefreshBtn.BackgroundColor3 = Color3.fromRGB(40, 35, 55)
 RefreshBtn.Text = "Refresh"
 RefreshBtn.TextColor3 = Color3.fromRGB(220, 210, 245)
@@ -163,7 +164,7 @@ local isRunning = true
 MinBtn.MouseButton1Click:Connect(function()
     isMinimized = not isMinimized
     ContentFrame.Visible = not isMinimized
-    MainFrame.Size = isMinimized and UDim2.new(0, 285, 0, 42) or UDim2.new(0, 285, 0, 316)
+    MainFrame.Size = isMinimized and UDim2.new(0, 310, 0, 42) or UDim2.new(0, 310, 0, 326)
     MinBtn.Text = isMinimized and "+" or "-"
 end)
 
@@ -173,39 +174,51 @@ CloseBtn.MouseButton1Click:Connect(function()
     ScreenGui:Destroy()
 end)
 
+local function isInvalidEnchantText(text)
+    if type(text) ~= "string" then return true end
+    local t = string.lower(text)
+    return t == "" or t == "none" or t == "nil" or t == "null" or t == "false" or t == "true" or tonumber(t) ~= nil
+end
+
 local function getPetEnchant(petObj)
     if not petObj then return "None" end
 
     for attrName, val in pairs(petObj:GetAttributes()) do
-        if string.find(string.lower(attrName), "enchant") then
-            local str = tostring(val)
-            if str ~= "" and string.lower(str) ~= "none" and string.lower(str) ~= "nil" then
-                return str
-            end
+        local aLower = string.lower(tostring(attrName))
+        local vStr = tostring(val)
+        if (string.find(aLower, "enchant") or string.find(aLower, "perk") or string.find(aLower, "trait") or string.find(aLower, "boost")) and not isInvalidEnchantText(vStr) then
+            return vStr
         end
     end
 
     for _, desc in ipairs(petObj:GetDescendants()) do
         if desc:IsA("StringValue") then
-            local lowerName = string.lower(desc.Name)
-            if string.find(lowerName, "enchant") or string.find(lowerName, "trait") or string.find(lowerName, "perk") then
-                if desc.Value ~= "" and string.lower(desc.Value) ~= "none" then
-                    return desc.Value
-                end
-            end
-            if string.match(desc.Value, "%s+[IVX]+$") then
-                return desc.Value
+            local nLower = string.lower(desc.Name)
+            local val = desc.Value
+            if (string.find(nLower, "enchant") or string.find(nLower, "perk") or string.find(nLower, "trait")) and not isInvalidEnchantText(val) then
+                return val
             end
         end
     end
 
     for _, desc in ipairs(petObj:GetDescendants()) do
-        if desc:IsA("StringValue") then
-            local v = desc.Value
-            if v ~= "" and v ~= petObj.Name and string.lower(v) ~= "none" and string.lower(v) ~= "equipped" and string.lower(v) ~= "unequipped" then
-                if string.find(string.lower(v), "might") or string.find(string.lower(v), "strength") or string.find(string.lower(v), "speed") or string.find(string.lower(v), "agility") or string.find(string.lower(v), "durability") or string.find(string.lower(v), "rebirth") or string.find(string.lower(v), "gems") or string.find(string.lower(v), "xp") then
-                    return v
+        if desc:IsA("ValueBase") and not desc:IsA("ObjectValue") then
+            local val = tostring(desc.Value)
+            if not isInvalidEnchantText(val) and val ~= petObj.Name then
+                local vLower = string.lower(val)
+                if string.find(vLower, "might") or string.find(vLower, "strength") or string.find(vLower, "durability") or string.find(vLower, "agility") or string.find(vLower, "speed") or string.find(vLower, "rebirth") or string.find(vLower, "gems") or string.find(vLower, "xp") or string.match(val, "%s+[IVX]+$") then
+                    return val
                 end
+            end
+        end
+    end
+
+    for attrName, val in pairs(petObj:GetAttributes()) do
+        local vStr = tostring(val)
+        if not isInvalidEnchantText(vStr) and vStr ~= petObj.Name then
+            local vLower = string.lower(vStr)
+            if string.find(vLower, "might") or string.find(vLower, "strength") or string.find(vLower, "durability") or string.find(vLower, "agility") or string.find(vLower, "speed") or string.find(vLower, "rebirth") or string.find(vLower, "gems") or string.find(vLower, "xp") or string.match(vStr, "%s+[IVX]+$") then
+                return vStr
             end
         end
     end
@@ -219,11 +232,15 @@ local function hasMightIV(petObj)
         return true
     end
     for _, desc in ipairs(petObj:GetDescendants()) do
-        if (desc:IsA("StringValue") or desc:IsA("TextLabel")) then
-            local val = desc:IsA("StringValue") and desc.Value or desc.Text
-            if string.find(string.lower(tostring(val)), "might iv") then
+        if desc:IsA("ValueBase") and not desc:IsA("ObjectValue") then
+            if string.find(string.lower(tostring(desc.Value)), "might iv") then
                 return true
             end
+        end
+    end
+    for _, val in pairs(petObj:GetAttributes()) do
+        if string.find(string.lower(tostring(val)), "might iv") then
+            return true
         end
     end
     return false
@@ -282,7 +299,7 @@ local function populatePets()
     local count = 0
     for _, rarityFolder in ipairs(petsFolder:GetChildren()) do
         if rarityFolder:IsA("Folder") then
-            for _, pet in ipairs(rarityFolder:GetChildren()) do
+            for index, pet in ipairs(rarityFolder:GetChildren()) do
                 count = count + 1
                 local enchantName = getPetEnchant(pet)
                 local isMight4 = string.find(string.lower(enchantName), "might iv") ~= nil
@@ -290,9 +307,9 @@ local function populatePets()
                 local ItemBtn = Instance.new("TextButton")
                 ItemBtn.Size = UDim2.new(1, -8, 0, 28)
                 ItemBtn.BackgroundColor3 = isMight4 and Color3.fromRGB(45, 28, 70) or Color3.fromRGB(35, 31, 48)
-                ItemBtn.Text = " [" .. rarityFolder.Name .. "] " .. pet.Name .. "  |  " .. enchantName
-                ItemBtn.TextColor3 = isMight4 and Color3.fromRGB(165, 245, 185) or (enchantName == "None" and Color3.fromRGB(190, 190, 205) or Color3.fromRGB(235, 210, 130))
-                ItemBtn.Font = Enum.Font.Gotham
+                ItemBtn.Text = " #" .. tostring(index) .. " " .. pet.Name .. " [" .. enchantName .. "]"
+                ItemBtn.TextColor3 = isMight4 and Color3.fromRGB(165, 245, 185) or (enchantName == "None" and Color3.fromRGB(190, 190, 205) or Color3.fromRGB(240, 210, 120))
+                ItemBtn.Font = Enum.Font.GothamSemibold
                 ItemBtn.TextSize = 11
                 ItemBtn.TextXAlignment = Enum.TextXAlignment.Left
                 ItemBtn.Parent = PetList
@@ -303,7 +320,7 @@ local function populatePets()
 
                 ItemBtn.MouseButton1Click:Connect(function()
                     selectedPet = pet
-                    SelectedLabel.Text = "Selected: " .. pet.Name .. " (" .. getPetEnchant(pet) .. ")"
+                    SelectedLabel.Text = "Selected: #" .. tostring(index) .. " " .. pet.Name .. " (" .. getPetEnchant(pet) .. ")"
                 end)
             end
         end
