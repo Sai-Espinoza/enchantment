@@ -1,0 +1,222 @@
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CoreGui = game:GetService("CoreGui")
+
+local LocalPlayer = Players.LocalPlayer
+local petsFolder = LocalPlayer:WaitForChild("petsFolder")
+local petEnchantRemote = ReplicatedStorage:WaitForChild("rEvents"):WaitForChild("petEnchantRemote")
+
+if CoreGui:FindFirstChild("AutoEnchantUI") then
+    CoreGui.AutoEnchantUI:Destroy()
+end
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "AutoEnchantUI"
+ScreenGui.Parent = CoreGui
+ScreenGui.ResetOnSpawn = false
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.new(0, 260, 0, 290)
+MainFrame.Position = UDim2.new(0.5, -130, 0.5, -145)
+MainFrame.BackgroundColor3 = Color3.fromRGB(18, 16, 24)
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Draggable = true
+MainFrame.Parent = ScreenGui
+
+local MainCorner = Instance.new("UICorner")
+MainCorner.CornerRadius = UDim.new(0, 8)
+MainCorner.Parent = MainFrame
+
+local MainStroke = Instance.new("UIStroke")
+MainStroke.Color = Color3.fromRGB(138, 43, 226)
+MainStroke.Thickness = 1.5
+MainStroke.Parent = MainFrame
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, -20, 0, 35)
+Title.Position = UDim2.new(0, 10, 0, 5)
+Title.BackgroundTransparency = 1
+Title.Text = "Auto Enchant (Might IV)"
+Title.TextColor3 = Color3.fromRGB(235, 225, 255)
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 14
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.Parent = MainFrame
+
+local SelectedLabel = Instance.new("TextLabel")
+SelectedLabel.Size = UDim2.new(1, -20, 0, 22)
+SelectedLabel.Position = UDim2.new(0, 10, 0, 42)
+SelectedLabel.BackgroundTransparency = 1
+SelectedLabel.Text = "Selected: None"
+SelectedLabel.TextColor3 = Color3.fromRGB(180, 140, 255)
+SelectedLabel.Font = Enum.Font.GothamSemibold
+SelectedLabel.TextSize = 12
+SelectedLabel.TextXAlignment = Enum.TextXAlignment.Left
+SelectedLabel.Parent = MainFrame
+
+local PetList = Instance.new("ScrollingFrame")
+PetList.Size = UDim2.new(1, -20, 0, 140)
+PetList.Position = UDim2.new(0, 10, 0, 68)
+PetList.BackgroundColor3 = Color3.fromRGB(26, 23, 36)
+PetList.BorderSizePixel = 0
+PetList.ScrollBarThickness = 4
+PetList.ScrollBarImageColor3 = Color3.fromRGB(138, 43, 226)
+PetList.CanvasSize = UDim2.new(0, 0, 0, 0)
+PetList.Parent = MainFrame
+
+local ListCorner = Instance.new("UICorner")
+ListCorner.CornerRadius = UDim.new(0, 6)
+ListCorner.Parent = PetList
+
+local UIListLayout = Instance.new("UIListLayout")
+UIListLayout.Padding = UDim.new(0, 4)
+UIListLayout.Parent = PetList
+
+local StatusLabel = Instance.new("TextLabel")
+StatusLabel.Size = UDim2.new(1, -20, 0, 20)
+StatusLabel.Position = UDim2.new(0, 10, 0, 214)
+StatusLabel.BackgroundTransparency = 1
+StatusLabel.Text = "Status: Idle"
+StatusLabel.TextColor3 = Color3.fromRGB(170, 170, 185)
+StatusLabel.Font = Enum.Font.Gotham
+StatusLabel.TextSize = 11
+StatusLabel.TextXAlignment = Enum.TextXAlignment.Left
+StatusLabel.Parent = MainFrame
+
+local ToggleBtn = Instance.new("TextButton")
+ToggleBtn.Size = UDim2.new(0.62, -12, 0, 36)
+ToggleBtn.Position = UDim2.new(0, 10, 0, 240)
+ToggleBtn.BackgroundColor3 = Color3.fromRGB(138, 43, 226)
+ToggleBtn.Text = "Start Auto Spin"
+ToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+ToggleBtn.Font = Enum.Font.GothamBold
+ToggleBtn.TextSize = 13
+ToggleBtn.Parent = MainFrame
+
+local ToggleCorner = Instance.new("UICorner")
+ToggleCorner.CornerRadius = UDim.new(0, 6)
+ToggleCorner.Parent = ToggleBtn
+
+local RefreshBtn = Instance.new("TextButton")
+RefreshBtn.Size = UDim2.new(0.38, -12, 0, 36)
+RefreshBtn.Position = UDim2.new(0.62, 2, 0, 240)
+RefreshBtn.BackgroundColor3 = Color3.fromRGB(40, 35, 55)
+RefreshBtn.Text = "Refresh"
+RefreshBtn.TextColor3 = Color3.fromRGB(220, 210, 245)
+RefreshBtn.Font = Enum.Font.GothamSemibold
+RefreshBtn.TextSize = 12
+RefreshBtn.Parent = MainFrame
+
+local RefreshCorner = Instance.new("UICorner")
+RefreshCorner.CornerRadius = UDim.new(0, 6)
+RefreshCorner.Parent = RefreshBtn
+
+local selectedPet = nil
+local isSpinning = false
+
+local function hasMightIV(petObj)
+    if not petObj then return false end
+    for _, desc in ipairs(petObj:GetDescendants()) do
+        if (desc:IsA("StringValue") or desc:IsA("TextLabel")) then
+            local val = desc:IsA("StringValue") and desc.Value or desc.Text
+            if string.find(string.lower(tostring(val)), "might iv") then
+                return true
+            end
+        end
+        if string.find(string.lower(desc.Name), "might iv") then
+            return true
+        end
+    end
+    for _, val in pairs(petObj:GetAttributes()) do
+        if string.find(string.lower(tostring(val)), "might iv") then
+            return true
+        end
+    end
+    return false
+end
+
+local function populatePets()
+    for _, child in ipairs(PetList:GetChildren()) do
+        if child:IsA("TextButton") then
+            child:Destroy()
+        end
+    end
+
+    local count = 0
+    for _, rarityFolder in ipairs(petsFolder:GetChildren()) do
+        if rarityFolder:IsA("Folder") then
+            for _, pet in ipairs(rarityFolder:GetChildren()) do
+                count = count + 1
+                local ItemBtn = Instance.new("TextButton")
+                ItemBtn.Size = UDim2.new(1, -8, 0, 26)
+                ItemBtn.BackgroundColor3 = Color3.fromRGB(35, 31, 48)
+                ItemBtn.Text = " [" .. rarityFolder.Name .. "] " .. pet.Name
+                ItemBtn.TextColor3 = Color3.fromRGB(230, 230, 240)
+                ItemBtn.Font = Enum.Font.Gotham
+                ItemBtn.TextSize = 11
+                ItemBtn.TextXAlignment = Enum.TextXAlignment.Left
+                ItemBtn.Parent = PetList
+
+                local ItemCorner = Instance.new("UICorner")
+                ItemCorner.CornerRadius = UDim.new(0, 4)
+                ItemCorner.Parent = ItemBtn
+
+                ItemBtn.MouseButton1Click:Connect(function()
+                    selectedPet = pet
+                    SelectedLabel.Text = "Selected: " .. pet.Name
+                end)
+            end
+        end
+    end
+
+    PetList.CanvasSize = UDim2.new(0, 0, 0, count * 30)
+end
+
+populatePets()
+RefreshBtn.MouseButton1Click:Connect(populatePets)
+
+ToggleBtn.MouseButton1Click:Connect(function()
+    if not selectedPet or not selectedPet.Parent then
+        StatusLabel.Text = "Status: Pumili muna ng pet!"
+        return
+    end
+
+    isSpinning = not isSpinning
+
+    if isSpinning then
+        ToggleBtn.Text = "Stop Auto Spin"
+        ToggleBtn.BackgroundColor3 = Color3.fromRGB(200, 45, 85)
+        StatusLabel.Text = "Status: Spinning..."
+
+        task.spawn(function()
+            while isSpinning and selectedPet and selectedPet.Parent do
+                if hasMightIV(selectedPet) then
+                    isSpinning = false
+                    ToggleBtn.Text = "Start Auto Spin"
+                    ToggleBtn.BackgroundColor3 = Color3.fromRGB(138, 43, 226)
+                    StatusLabel.Text = "Status: Nakuha na ang Might IV!"
+                    break
+                end
+
+                local success, result = pcall(function()
+                    return petEnchantRemote:InvokeServer("spin", selectedPet)
+                end)
+
+                if success and type(result) == "string" and string.find(string.lower(result), "might iv") then
+                    isSpinning = false
+                    ToggleBtn.Text = "Start Auto Spin"
+                    ToggleBtn.BackgroundColor3 = Color3.fromRGB(138, 43, 226)
+                    StatusLabel.Text = "Status: Nakuha na ang Might IV!"
+                    break
+                end
+
+                task.wait(0.15)
+            end
+        end)
+    else
+        ToggleBtn.Text = "Start Auto Spin"
+        ToggleBtn.BackgroundColor3 = Color3.fromRGB(138, 43, 226)
+        StatusLabel.Text = "Status: Stopped"
+    end
+end)
