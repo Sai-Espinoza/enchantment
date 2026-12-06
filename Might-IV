@@ -68,7 +68,6 @@ CloseBtn.Parent = MainFrame
 
 local CloseCorner = Instance.new("UICorner")
 CloseCorner.CornerRadius = UDim.new(0, 5)
-CloseBtn.Parent = MainFrame
 CloseCorner.Parent = CloseBtn
 
 local ContentFrame = Instance.new("Frame")
@@ -157,6 +156,7 @@ RefreshCorner.CornerRadius = UDim.new(0, 6)
 RefreshCorner.Parent = RefreshBtn
 
 local selectedPet = nil
+local selectedIndex = 0
 local isSpinning = false
 local isMinimized = false
 local isRunning = true
@@ -174,31 +174,76 @@ CloseBtn.MouseButton1Click:Connect(function()
     ScreenGui:Destroy()
 end)
 
+local function toRomanTier(num)
+    local n = tonumber(num)
+    if n == 1 then return "I"
+    elseif n == 2 then return "II"
+    elseif n == 3 then return "III"
+    elseif n == 4 then return "IV"
+    elseif n == 5 then return "V"
+    end
+    return tostring(num)
+end
+
 local function isInvalidEnchantText(text)
     if type(text) ~= "string" then return true end
     local t = string.lower(text)
     return t == "" or t == "none" or t == "nil" or t == "null" or t == "false" or t == "true" or tonumber(t) ~= nil
 end
 
+local function formatEnchantDisplay(nameStr, tierVal)
+    if isInvalidEnchantText(nameStr) then return "None" end
+    local cleanName = nameStr:gsub("^%s*(.-)%s*$", "%1")
+    cleanName = cleanName:gsub("(%a+)%s+(%d+)$", function(base, d)
+        return base .. " " .. toRomanTier(d)
+    end)
+
+    if tierVal ~= nil then
+        local tNum = tonumber(tierVal)
+        if tNum and tNum > 0 then
+            local roman = toRomanTier(tNum)
+            if not string.match(cleanName, "%s+[IVX]+$") then
+                cleanName = cleanName .. " " .. roman
+            end
+        elseif type(tierVal) == "string" and tierVal ~= "" and not string.match(cleanName, "%s+[IVX]+$") then
+            cleanName = cleanName .. " " .. string.upper(tierVal)
+        end
+    end
+
+    return cleanName
+end
+
 local function getPetEnchant(petObj)
     if not petObj then return "None" end
 
+    local foundName = nil
+    local foundTier = nil
+
     for attrName, val in pairs(petObj:GetAttributes()) do
         local aLower = string.lower(tostring(attrName))
-        local vStr = tostring(val)
-        if (string.find(aLower, "enchant") or string.find(aLower, "perk") or string.find(aLower, "trait") or string.find(aLower, "boost")) and not isInvalidEnchantText(vStr) then
-            return vStr
+        if string.find(aLower, "tier") or string.find(aLower, "level") or string.find(aLower, "rank") then
+            if tonumber(val) or type(val) == "string" then
+                foundTier = val
+            end
+        elseif (string.find(aLower, "enchant") or string.find(aLower, "perk") or string.find(aLower, "trait")) and not isInvalidEnchantText(tostring(val)) then
+            foundName = tostring(val)
         end
     end
 
     for _, desc in ipairs(petObj:GetDescendants()) do
-        if desc:IsA("StringValue") then
-            local nLower = string.lower(desc.Name)
-            local val = desc.Value
-            if (string.find(nLower, "enchant") or string.find(nLower, "perk") or string.find(nLower, "trait")) and not isInvalidEnchantText(val) then
-                return val
+        local nLower = string.lower(desc.Name)
+        if desc:IsA("ValueBase") and not desc:IsA("ObjectValue") then
+            local vStr = tostring(desc.Value)
+            if string.find(nLower, "enchanttier") or string.find(nLower, "enchantlevel") or nLower == "tier" or nLower == "enchant_tier" then
+                foundTier = desc.Value
+            elseif (string.find(nLower, "enchant") or string.find(nLower, "perk") or string.find(nLower, "trait")) and not isInvalidEnchantText(vStr) then
+                foundName = vStr
             end
         end
+    end
+
+    if foundName then
+        return formatEnchantDisplay(foundName, foundTier)
     end
 
     for _, desc in ipairs(petObj:GetDescendants()) do
@@ -207,7 +252,7 @@ local function getPetEnchant(petObj)
             if not isInvalidEnchantText(val) and val ~= petObj.Name then
                 local vLower = string.lower(val)
                 if string.find(vLower, "might") or string.find(vLower, "strength") or string.find(vLower, "durability") or string.find(vLower, "agility") or string.find(vLower, "speed") or string.find(vLower, "rebirth") or string.find(vLower, "gems") or string.find(vLower, "xp") or string.match(val, "%s+[IVX]+$") then
-                    return val
+                    return formatEnchantDisplay(val, foundTier)
                 end
             end
         end
@@ -218,7 +263,7 @@ local function getPetEnchant(petObj)
         if not isInvalidEnchantText(vStr) and vStr ~= petObj.Name then
             local vLower = string.lower(vStr)
             if string.find(vLower, "might") or string.find(vLower, "strength") or string.find(vLower, "durability") or string.find(vLower, "agility") or string.find(vLower, "speed") or string.find(vLower, "rebirth") or string.find(vLower, "gems") or string.find(vLower, "xp") or string.match(vStr, "%s+[IVX]+$") then
-                return vStr
+                return formatEnchantDisplay(vStr, foundTier)
             end
         end
     end
@@ -226,20 +271,26 @@ local function getPetEnchant(petObj)
     return "None"
 end
 
+local function isExactMightIV(text)
+    local t = string.lower(tostring(text))
+    return (string.find(t, "might iv", 1, true) ~= nil or string.find(t, "might 4", 1, true) ~= nil) and string.find(t, "might v", 1, true) == nil
+end
+
 local function hasMightIV(petObj)
+    if not petObj then return false end
     local currentEnchant = getPetEnchant(petObj)
-    if string.find(string.lower(currentEnchant), "might iv") then
+    if isExactMightIV(currentEnchant) then
         return true
     end
     for _, desc in ipairs(petObj:GetDescendants()) do
         if desc:IsA("ValueBase") and not desc:IsA("ObjectValue") then
-            if string.find(string.lower(tostring(desc.Value)), "might iv") then
+            if isExactMightIV(desc.Value) then
                 return true
             end
         end
     end
     for _, val in pairs(petObj:GetAttributes()) do
-        if string.find(string.lower(tostring(val)), "might iv") then
+        if isExactMightIV(val) then
             return true
         end
     end
@@ -281,11 +332,6 @@ local function getSpinsLeft()
     return nil
 end
 
-local function getEnchantRemote()
-    local rEvents = ReplicatedStorage:FindFirstChild("rEvents")
-    return rEvents and rEvents:FindFirstChild("petEnchantRemote")
-end
-
 local function populatePets()
     for _, child in ipairs(PetList:GetChildren()) do
         if child:IsA("TextButton") then
@@ -302,7 +348,7 @@ local function populatePets()
             for index, pet in ipairs(rarityFolder:GetChildren()) do
                 count = count + 1
                 local enchantName = getPetEnchant(pet)
-                local isMight4 = string.find(string.lower(enchantName), "might iv") ~= nil
+                local isMight4 = isExactMightIV(enchantName)
 
                 local ItemBtn = Instance.new("TextButton")
                 ItemBtn.Size = UDim2.new(1, -8, 0, 28)
@@ -320,6 +366,7 @@ local function populatePets()
 
                 ItemBtn.MouseButton1Click:Connect(function()
                     selectedPet = pet
+                    selectedIndex = index
                     SelectedLabel.Text = "Selected: #" .. tostring(index) .. " " .. pet.Name .. " (" .. getPetEnchant(pet) .. ")"
                 end)
             end
@@ -343,7 +390,7 @@ task.spawn(function()
         end
 
         if selectedPet and selectedPet.Parent then
-            SelectedLabel.Text = "Selected: " .. selectedPet.Name .. " (" .. getPetEnchant(selectedPet) .. ")"
+            SelectedLabel.Text = "Selected: #" .. tostring(selectedIndex) .. " " .. selectedPet.Name .. " (" .. getPetEnchant(selectedPet) .. ")"
         end
 
         task.wait(0.35)
@@ -361,24 +408,15 @@ ToggleBtn.MouseButton1Click:Connect(function()
     if isSpinning then
         ToggleBtn.Text = "Stop Auto Spin"
         ToggleBtn.BackgroundColor3 = Color3.fromRGB(200, 45, 85)
-        StatusLabel.Text = "Status: Spinning..."
+        StatusLabel.Text = "Status: Starting..."
 
         task.spawn(function()
+            local spinCount = 0
             while isSpinning do
                 if not selectedPet or not selectedPet.Parent then
-                    StatusLabel.Text = "Status: Waiting for pet..."
+                    StatusLabel.Text = "Status: Pet not found!"
                     task.wait(0.5)
                     continue
-                end
-
-                local currentSpins = getSpinsLeft()
-                if currentSpins ~= nil and currentSpins <= 0 then
-                    isSpinning = false
-                    ToggleBtn.Text = "Start Auto Spin"
-                    ToggleBtn.BackgroundColor3 = Color3.fromRGB(138, 43, 226)
-                    StatusLabel.Text = "Status: Ubos na ang spins!"
-                    populatePets()
-                    break
                 end
 
                 if hasMightIV(selectedPet) then
@@ -390,13 +428,27 @@ ToggleBtn.MouseButton1Click:Connect(function()
                     break
                 end
 
-                local remote = getEnchantRemote()
-                if remote then
-                    local success, result = pcall(function()
-                        return remote:InvokeServer("spin", selectedPet)
-                    end)
+                local rEvents = ReplicatedStorage:FindFirstChild("rEvents")
+                local remote = rEvents and rEvents:FindFirstChild("petEnchantRemote")
 
-                    if success and type(result) == "string" and string.find(string.lower(result), "might iv") then
+                if not remote then
+                    StatusLabel.Text = "Status: Remote not found!"
+                    task.wait(0.5)
+                    continue
+                end
+
+                spinCount = spinCount + 1
+                StatusLabel.Text = "Status: Spin #" .. tostring(spinCount) .. " (" .. getPetEnchant(selectedPet) .. ")"
+
+                local success, result = pcall(function()
+                    return remote:InvokeServer("spin", selectedPet)
+                end)
+
+                if not success then
+                    StatusLabel.Text = "Err: " .. tostring(result)
+                    task.wait(0.5)
+                else
+                    if type(result) == "string" and isExactMightIV(result) then
                         isSpinning = false
                         ToggleBtn.Text = "Start Auto Spin"
                         ToggleBtn.BackgroundColor3 = Color3.fromRGB(138, 43, 226)
@@ -406,7 +458,7 @@ ToggleBtn.MouseButton1Click:Connect(function()
                     end
                 end
 
-                task.wait(0.15)
+                task.wait(0.2)
             end
         end)
     else
